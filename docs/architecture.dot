@@ -1,0 +1,47 @@
+digraph G {
+  rankdir=LR;
+  graph [fontname="Helvetica", fontsize=11, nodesep=0.35, ranksep=0.45, pad=0.15];
+  node  [fontname="Helvetica", fontsize=10, shape=box, style="rounded,filled", fillcolor="#ffffff"];
+  edge  [fontname="Helvetica", fontsize=8.5, color="#444444"];
+
+  subgraph cluster_board {
+    label="One simulated ESP32-C3 (Wokwi), FreeRTOS, common clock esp_timer_get_time()";
+    style="rounded,dashed"; color="#888888"; fontsize=10;
+
+    disp [label="Release dispatcher\nesp_timer, every 1 ms\n(scripted bay events,\nperiodic releases)", fillcolor="#f2f2f2"];
+
+    subgraph cluster_sender {
+      label="SENDER"; labelloc="b"; style="rounded,filled"; fillcolor="#fdf2e9"; color="#e59866";
+      sensor [label="SENSOR  (P5, event)\nvalidate 2 ms\nupdate occupancy\nlast bay -> URGENT FULL", fillcolor="#f5b7b1"];
+      status [label="STATUS  (P3, T=100 ms)\nbuild status 5 ms\n-> ROUTINE refresh", fillcolor="#aed6f1"];
+      analytics [label="ANALYTICS  (P2, T=200 ms)\noccupancy stats 60 ms\n(no message)", fillcolor="#abebc6"];
+      occ [label="occupancy count\n+ version\n[occMutex]", shape=cylinder, fillcolor="#fcf3cf"];
+    }
+
+    subgraph cluster_link {
+      label="SIMULATED LINK"; style="rounded,filled"; fillcolor="#f4f6f7"; color="#95a5a6";
+      uq [label="urgentQ", shape=cds, fillcolor="#f5b7b1"];
+      rq [label="routineQ", shape=cds, fillcolor="#d5d8dc"];
+      link [label="LINK  (P4)\nselect: FIFO or urgent-first\nhold link 10 ms\n(non-preemptive tx)", fillcolor="#d5d8dc"];
+    }
+
+    subgraph cluster_rx {
+      label="RECEIVER"; style="rounded,filled"; fillcolor="#f4ecf7"; color="#bb8fce";
+      display [label="DISPLAY  (P4)\nignore stale version\nupdate LCD + lamps", fillcolor="#d7bde2"];
+      hw [label="Entrance display\nLCD 16x2 (I2C) \"FULL\"\nred / green lamp", shape=box3d, fillcolor="#ffffff"];
+    }
+  }
+
+  disp -> sensor [label="sensorQ"];
+  disp -> status [label="statusRelQ"];
+  disp -> analytics [label="analyticsRelQ"];
+  sensor -> occ [dir=both, style=dashed, arrowsize=0.6];
+  status -> occ [dir=both, style=dashed, arrowsize=0.6];
+  analytics -> occ [dir=back, style=dashed, arrowsize=0.6];
+  sensor -> uq [label="FULL"];
+  sensor -> rq [label="FREE n"];
+  status -> rq;
+  uq -> link; rq -> link [label="task notification\n(1 per message)"];
+  link -> display [label="deliverQ"];
+  display -> hw;
+}
