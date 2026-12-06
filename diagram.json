@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "author": "WIF3008 Smart Parking Group",
+  "editor": "wokwi",
+  "parts": [
+    { "type": "board-esp32-c3-devkitm-1", "id": "esp", "top": 0, "left": 0, "attrs": {} },
+    { "type": "wokwi-lcd1602", "id": "lcd1", "top": -170, "left": 140, "attrs": { "pins": "i2c" } },
+    { "type": "wokwi-led", "id": "led1", "top": 10, "left": 220, "attrs": { "color": "red", "label": "FULL" } },
+    { "type": "wokwi-led", "id": "led2", "top": 10, "left": 270, "attrs": { "color": "green", "label": "FREE" } },
+    { "type": "wokwi-pushbutton", "id": "btn1", "top": 110, "left": 220, "attrs": { "color": "blue", "label": "CAR" } }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "esp:8", "lcd1:SDA", "green", [] ],
+    [ "esp:9", "lcd1:SCL", "blue", [] ],
+    [ "lcd1:VCC", "esp:5V.1", "red", [] ],
+    [ "lcd1:GND", "esp:GND.1", "black", [] ],
+    [ "esp:4", "led1:A", "red", [] ],
+    [ "led1:C", "esp:GND.2", "black", [] ],
+    [ "esp:5", "led2:A", "green", [] ],
+    [ "led2:C", "esp:GND.3", "black", [] ],
+    [ "esp:6", "btn1:1.l", "blue", [] ],
+    [ "btn1:2.l", "esp:GND.4", "black", [] ]
+  ],
+  "dependencies": {}
+}
