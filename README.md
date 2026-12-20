@@ -37,8 +37,15 @@ and the entrance display must show FULL within **50 ms** (bay sensor event to di
 All inputs are scripted, so runs are deterministic: our two full runs produced byte-identical logs.
 Simulation speed shown by Wokwi does not matter; all times are simulated board time.
 
-After `#RUN_END` the board enters DEMO mode: press the blue button to simulate a car arriving
-(or leaving when FULL). Each display change prints its end-to-end time.
+After `#RUN_END` the board enters DEMO mode with an empty car park (5 free). Each press of the
+blue button is one car arriving, so 5 presses fill the bays one by one until the LCD shows FULL
+and the red lamp turns on; a press while FULL is a car leaving. Each display change prints a line:
+
+```
+DEMO,job,msg,class,kind,occupied,free,detect_ms,tx_start_ms,tx_end_ms,done_ms,e2e_ms,deadline_ms,met
+```
+
+(job = the SENSOR job ID, msg = the link message ID, times in ms since DEMO started.)
 
 ## Log format (times in microseconds since the phase's t0)
 
@@ -52,4 +59,8 @@ Clock: `esp_timer_get_time()` (1 us). FreeRTOS tick is 1000 Hz but no measuremen
 
 ## Submitted version
 
-Commit: `<fill in after pushing>`
+The results in the report and the full log `logs/full_run.log` come from commit `266210a`.
+The later commit "DEMO mode: fill bays one by one" changes only DEMO mode (start empty, timestamps
+and job IDs in DEMO lines). Re-running it gives the same miss counts, delivery orders and
+communication results; some scheduling timings come out 1 us lower because the compiled
+binary layout changed.

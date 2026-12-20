@@ -11,7 +11,9 @@
  *   2 SCHED_STRESS       spurious sensor events every 3 ms (only parameter changed)
  *   3 COMM_FIFO          scripted message workload, link policy FIFO
  *   4 COMM_URGENT_FIRST  same workload, link policy urgent-first
- * Afterwards it enters DEMO mode: press the button to simulate a car arriving/leaving.
+ * Afterwards it enters DEMO mode with an empty car park: each button press is one car
+ * arriving, so 5 presses fill the bays one by one until the display shows FULL; a press
+ * while FULL is a car leaving. Each DEMO line shows timestamps and the job/message IDs.
  *
  * Clock: esp_timer_get_time() (1 us resolution, one common board clock).
  * All logged times are microseconds relative to t0 of the phase.
@@ -34,7 +36,8 @@ LiquidCrystal_I2C lcd(0x27, 16, 2);
 
 // ---------------- Fixed timing parameters (identical in every run) ----------------
 static const int      CAPACITY           = 5;       // bays
-static const int      INITIAL_OCC        = 4;       // one bay free at t0
+static const int      INITIAL_OCC        = 4;       // one bay free at t0 (test phases)
+static const int      DEMO_START_OCC     = 0;       // demo starts empty: fill bays one by one
 static const uint32_t DL_FULL_US         = 50000;   // urgent FULL end-to-end deadline
 static const uint32_t DL_ROUTINE_US      = 500000;  // routine display update deadline
 static const uint32_t SENSOR_C_US        = 2000;    // validation work per sensor event
@@ -380,8 +383,11 @@ static void displayTask(void *) {
     else m.applied = 0;                        // older occupancy version: ignore
     m.tdone = nowRel();
     if (isDemo() && m.kind != MK_STATUS) {     // demo: print only real occupancy changes
-      Serial.printf("DEMO,%s,%s,free=%u,e2e_ms=%.3f,%s\n", CLS_NAME[m.cls], MK_NAME[m.kind],
-                    m.freeBays, (m.tdone - m.tev) / 1000.0,
+      Serial.printf("DEMO,job=SENSOR#%u,msg=%u,%s,%s,occupied=%d/%d,free=%u,detect_ms=%.3f,tx_start_ms=%.3f,"
+                    "tx_end_ms=%.3f,done_ms=%.3f,e2e_ms=%.3f,deadline_ms=%.1f,%s\n",
+                    m.src, m.id, CLS_NAME[m.cls], MK_NAME[m.kind], CAPACITY - m.freeBays, CAPACITY, m.freeBays,
+                    m.tev / 1000.0, m.tsel / 1000.0, m.ttx / 1000.0, m.tdone / 1000.0,
+                    (m.tdone - m.tev) / 1000.0, m.dl / 1000.0,
                     (uint32_t)(m.tdone - m.tev) <= m.dl ? "MET" : "MISS");
     }
     portENTER_CRITICAL(&recMux);
@@ -394,7 +400,7 @@ static void displayTask(void *) {
 // BUTTON (demo only, prio 1): a press simulates a car arriving (or leaving when full).
 static void buttonTask(void *) {
   bool last = HIGH;
-  uint32_t id = 1000;
+  uint32_t id = 1;                             // demo sensor job IDs: SENSOR#1, #2, ...
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(20));
     bool now = digitalRead(PIN_BTN_CAR);
@@ -416,9 +422,10 @@ static void resetPhase(const PhaseCfg *p) {
   for (int i = 0; i < T_COUNT; i++) { g_released[i] = 0; g_finished[i] = 0; }
   g_msgSubmitted = 0; g_msgDone = 0; g_drops = 0;
   g_carIdx = 0; g_noiseIdx = 0; g_seq = 0;
-  g_occ = INITIAL_OCC; g_occVer = 0; g_appliedVer = 0;
+  int occ0 = (p->kind == PK_DEMO) ? DEMO_START_OCC : INITIAL_OCC;
+  g_occ = occ0; g_occVer = 0; g_appliedVer = 0;
   g_policy = p->policy; g_ms = 0;
-  showDisplay(CAPACITY - INITIAL_OCC);
+  showDisplay(CAPACITY - occ0);
   lcd.setCursor(0, 1);
   char b[17];
   snprintf(b, sizeof b, "%-16s", p->name);
@@ -533,7 +540,9 @@ static void controllerTask(void *) {
     dumpPhase(p, nowRel(), allDone());
   }
   Serial.println("#RUN_END");
-  Serial.println("DEMO mode: press the button to simulate a car arriving (or leaving when FULL).");
+  Serial.println("DEMO mode: car park starts EMPTY (5 free). Each press = one car arriving;");
+  Serial.println("press 5 times to fill the bays one by one until FULL. A press while FULL = a car leaving.");
+  Serial.println("#DEMO,job,msg,class,kind,occupied,free,detect_ms,tx_start_ms,tx_end_ms,done_ms,e2e_ms,deadline_ms,met");
   resetPhase(&DEMO_PHASE);
   int64_t s = esp_timer_get_time();
   g_t0 = s + 1000;
@@ -553,7 +562,7 @@ void setup() {
   lcd.backlight();
   Wire.setClock(400000);
   lcd.clear();
-  lcd.print("Smart Parking");
+  lcd.print("Parking      ");
 
   calibrate();
   // isolated execution-time check of the calibrated work (nothing else is running yet)
